@@ -1,0 +1,788 @@
+\documentclass{beamer}
+
+\usepackage{amsfonts,amsmath,oldgerm}
+\usepackage[utf8]{inputenc}
+\usepackage{amssymb}
+% \usepackage{centernot}
+\usepackage{mathtools}
+% \usepackage{stmaryrd}
+\usepackage{relsize}
+% \usepackage{scrhack}
+
+\usepackage{mathpartir}
+
+\usepackage{listings,amsfonts}
+
+\definecolor{myviolet}{rgb}{0.6,0.0,0.65}
+\definecolor{myblue}{rgb}{0.1,0.0,0.8}
+\definecolor{mygreen}{rgb}{0.2,0.6,0.2}
+
+\usepackage[normalem]{ulem}
+
+\lstdefinelanguage{coq}[]{Caml}{
+ keywords={Program,Definition,Variable,Variables,Inductive,Fixpoint,Parameter,Module,Import,Record,Lemma,Notation,End,Proof,Goal,Qed,eapply bind_wp. intro s.},
+ sensitive=true
+}
+
+\lstset{
+language=coq,
+keepspaces=true,
+columns=flexible,
+basicstyle=\small\ttfamily,
+morecomment=[s][\small\itshape\rmfamily]{(*}{*)},
+morestring=[b][\small\rmfamily]",
+showstringspaces=false,
+%identifierstyle=\itshape,
+classoffset=0,
+keywordstyle=\color{myviolet},
+classoffset=1,
+morekeywords={match,with,end,Set,Prop,Type,fun,of,let,in,struct,if,then,else},keywordstyle=\color{mygreen},
+classoffset=2,
+morekeywords={seq,while,ifte},keywordstyle=\underbar,
+classoffset=3,
+morekeywords={Z_of_nat,Zabs_nat},keywordstyle=\footnotesize,
+classoffset=0,
+%identifierstyle=\small\ttfamily,
+literate={->}{$\rightarrow$}{1} {=>}{$\Rightarrow$}{1} {forall}{$\forall$}{1}
+ {Z}{$\mathbb{Z}$}{1} {<=}{$\leq$}{2} {/\\}{{$\wedge$}}{2} {\\/}{{$\vee$}}{2}
+ {<>}{$\neq$}{2} {<->}{{$\longleftrightarrow$}}{3}
+ {IN}{{$\in$}}{2} {INCL}{{$\subseteq$}}{1},
+ belowskip=2pt,
+ aboveskip=3pt
+}
+
+% commands for handling backup slide numbering
+\newcommand{\backupbegin}{
+   \newcounter{finalframe}
+   \setcounter{finalframe}{\value{framenumber}}
+}
+\newcommand{\backupend}{
+   \setcounter{framenumber}{\value{finalframe}}
+}
+
+\usepackage{tikz}
+\usetikzlibrary{shapes.misc}
+\usetikzlibrary{cd}
+\usetikzlibrary{calc}
+\usetikzlibrary{arrows}
+\usepackage{forest}
+
+\usetheme{sintef}
+
+\newcommand{\testcolor}[1]{\colorbox{#1}{\textcolor{#1}{test}}~\texttt{#1}}
+
+\usefonttheme[onlymath]{serif}
+
+\titlebackground*{assets/background}
+
+\newcommand{\hrefcol}[2]{\textcolor{cyan}{\href{#1}{#2}}}
+
+\title{Hierarchy Builder:\\Semantic and Wrapping}
+% \subtitle{\'Sottotitolo\ }
+\author{\href{mailto:matteo.calosci@unifi.it}{Calosci Matteo}}
+\date{30/07/2025}
+
+\usepackage[cache=true]{minted}
+\usemintedstyle{tango}
+\newminted[code]{coq}{escapeinside=||}
+\newcommand{\lncode}{\mintinline[escapeinside=||,mathescape=true]{coq}}
+\newcommand{\lncodesm}{\mintinline[escapeinside=||,mathescape=true,fontsize={\smaller}]{coq}}
+
+\newcommand{\mbb}{\mathbb}
+\newcommand{\mcl}{\mathcal}
+\newcommand{\deprel}{\mathbin{\sqsubset}}
+\newcommand{\instrel}{\mathbin{\triangleleft}}
+\newcommand{\wraprel}{\mathbin{\rotatebox[origin=c]{90}{W}}}
+\newcommand{\specfun}{\operatorname*{spec}}
+\newcommand{\liftfun}{\operatorname*{lift}}
+
+\newcommand{\tob}{\xrightarrow{b}}
+\newcommand{\depreleq}{\sqsubseteq}
+\newcommand{\depreldot}{\text{\d{$\deprel$}}}
+\newcommand{\deprelinst}{\deprel^{\instrel}}
+\newcommand{\depreldotinst}{\text{\d{$\deprel$}}^{\instrel}}
+\newcommand{\deprelinsteq}{\sqsubseteq^{\instrel}}
+
+\tikzset{cross/.style={cross out, draw=maincolor, minimum size=4mm, inner sep=0pt, outer sep=1pt, line width=2pt},
+%default radius will be 1pt.
+cross/.default={1pt}}
+\newcommand{\X}{\begin{tikzpicture}[baseline=-3pt]
+  \draw (.5,0) node[cross] {};
+\end{tikzpicture}}
+
+\newcommand{\emp}[1]{\textbf{\textcolor{maincolor}{#1}}}
+
+\begin{document}
+\maketitle
+
+\section*{Introduction}
+
+\begin{frame}[fragile]{Hierarchy Builder}
+  \framesubtitle{\hfill}
+  Tool to declare algebraic hierarchies on the Rocq system
+
+  \bigskip
+
+  \emp{Main features:}
+  \begin{itemize}
+    \item Automatic \emp{inference};
+    \item \emp{Backward compatibility} of hierarchy evolutions;
+    \item The \emp{wrapping} feature.
+  \end{itemize}
+\end{frame}
+
+
+\setbeamercovered{transparent}
+\begin{frame}[fragile]{Hierarchy Builder}
+  \framesubtitle{How it works}
+
+  \begin{columns}
+    \begin{column}{0.4\textwidth}
+      \begin{itemize}
+        \item<1-> \emp{Mixin} declaration;
+        \item<2-> \emp{Structure} declaration;
+        \medskip
+        \item<3-> \emp{Theory} development;
+        \item<4-> \emp{Instance} declaration;
+        \item<4-> \emp{Payoff}.
+      \end{itemize}
+    \end{column}
+
+    \begin{column}{0.6\textwidth}
+      \begin{onlyenv}<1,3>
+        \begin{lstlisting}
+HB.mixin Record isCommMonoidLaw
+  {T:Type} (op : T -> T ->T) := {
+    assoc : associative op;
+    comm : commutative op;
+    e : T;
+    lid   : left_id e op;
+  }.
+        \end{lstlisting}
+      \end{onlyenv}
+      \begin{onlyenv}<2>
+        \begin{lstlisting}
+HB.structure Definition CommMonoidLaw T
+  := {op of isCommMonoidLaw T op}.
+
+HB.structure Definition CommGroupLaw T
+  := {op of isCommGroupLaw T op &
+            isCommMonoidLaw T op}.
+        \end{lstlisting}
+      \end{onlyenv}
+      \begin{onlyenv}<3>
+        \begin{lstlisting}
+Lemma rid {T:Type} (op : CommMonoidLaw.type T)
+  : right_id (@e _ op) op.
+Proof. by move => ?; rewrite comm lid. Qed.
+        \end{lstlisting}
+      \end{onlyenv}
+      \begin{onlyenv}<4>
+        \begin{lstlisting}
+HB.instance Definition _
+  := @isCommMonoidLaw.Build nat
+      Nat.add Nat.add_assoc
+      Nat.add_comm 0 Nat.add_0_l.
+        \end{lstlisting}
+        \begin{lstlisting}
+Check rid Nat.add.
+  (* output *) rid Nat.add : right_id e Nat.add
+        \end{lstlisting}
+      \end{onlyenv}
+
+
+    \end{column}
+
+  \end{columns}
+\end{frame}
+\setbeamercovered{invisible}
+
+\begin{frame}[fragile]{Automatic inference of instances}
+  \framesubtitle{Hierarchy Builder}
+
+  A structure is a dependent pair: %The dependent pair is named "type"
+  \begin{itemize}
+    \item First field: \emp{sort} gives the \emp{subject}.
+    \item Second Field: \emp{class} gives the packed class of the mixins applied to the subject.
+  \end{itemize}
+
+  Unification Hints as \emp{canonical projections} are generated to relate:
+  \begin{itemize}
+    \item instances and structures;
+    \item structures and substructures.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{Factories}
+  \framesubtitle{Backward compatibility}
+
+  \begin{center}
+    \emp{Factories} are interfaces for the hierarchy.
+  \end{center}
+
+  A Factory is a record (or definition) together with a specification on how to instantiate one or more mixins.
+
+  \emp{Use cases:}
+  \begin{itemize}
+    \item Instantiate multiple mixin with just one command;
+    \item have equivalent conditions to the one expressed in a mixin;
+    \item backward compatibility.
+  \end{itemize}
+
+\end{frame}
+
+\begin{frame}[fragile]{Dependencies}
+  \framesubtitle{Hierarchy Builder}
+
+  \begin{itemize}
+    \item Mixins and factories may depend on the content of other mixins.
+    \item Dependencies must be already instantiated in order to declare an instance.
+  \end{itemize}
+  \begin{center}
+  \begin{tikzpicture}
+    \node[] at (0,0) (hO) {\lstinline|hasOp|};
+    \node[] at (-1,1) (iA) {\lstinline|isSemigroup|};
+    \node[] at (1,1) (iU) {\lstinline|isAbelian|};
+
+    \draw[-](hO)--(iA);
+    \draw[-](hO)--(iU);
+  \end{tikzpicture}
+  \end{center}
+
+  \begin{itemize}
+    \item Structures must be downward closed.
+  \end{itemize}
+
+\end{frame}
+
+\section*{Semantic}
+
+\begin{frame}{Semantic}
+  \framesubtitle{\hfill}
+  \begin{itemize}
+    \item Expressive enough to describe \emp{wrapping} and \emp{instances}\dots
+    \item \dots and to reason about \emp{non forgetful inheritance};
+    \medskip
+    \item does not catch the data of the instances;
+    \item based on Sets.
+  \end{itemize}
+
+\end{frame}
+
+\begin{frame}{Hierarchies}
+  \framesubtitle{Semantic}
+  A \emp{hierarchy} is the data of
+  \begin{itemize}
+    \item two disjoint finite sets: \emp{mixins} $\mbb{M}$ and \emp{factories} $\mbb{F}$;
+    \item a \emp{dependency relation}: strict partial order $\deprel \subset \mbb{M} \times \mbb{M} \cup \mbb{F}$;
+    \item a \emp{builders' function}: $b : \mbb{F} \to \mcl{P}(\mbb{M})$ such that $\delta (b f) \setminus b f = \delta f$
+  \end{itemize}
+
+  \bigskip
+  \emp{Notations}
+  \begin{itemize}
+    \item \emp{Assets} $\mbb{A} \coloneq \mbb{M} \cup \mbb{F}$
+    \item $\delta : \mbb{A} \to \mcl{P}(\mbb{M})$ denotes the \emp{dependencies} of an asset.
+  \end{itemize}
+
+  \bigskip
+    Evolutions, Classes.
+\end{frame}
+
+\begin{frame}{Instances}
+  \framesubtitle{Semantic}
+  We model instances as a relation between Rocq terms and mixins.
+
+  \begin{itemize}
+    \item It is possible to have \emp{functorial} instances;
+    \item we distinguish terms syntactically;
+    \item term's \emp{heads} play a crucial role.
+  \end{itemize}
+
+  We model Rocq terms with:
+  \begin{itemize}
+    \item a set $\mbb{T}$ of \emp{subject terms};
+    \item a set $\mbb{O}$ of \emp{operators}: any operator is a partial injective function $o : \mbb{T}^n \to \mbb{T}$. Distinct operators have disjoint images.
+  \end{itemize}
+
+\end{frame}
+
+\begin{frame}{Instances}
+  \framesubtitle{Semantic}
+  \emp{Instances}: binary relation between terms and assets $\instrel \subset \mbb{T} \times \mbb{A}$ generated by an \emp{inference system for instances} (ISI).
+
+  \begin{definition}[Inference System for Instances]
+    \emp{Judgments} of the form $t \instrel a$\\
+
+    \medskip
+    Two class of rules:\\
+    \emp{Factory rules}: all the rules of the form
+    \begin{mathpar}
+      \inferrule{ t \instrel f }
+      { t \instrel m}
+    \end{mathpar}
+    for $t \in \mbb{T}$, $f \in \mbb{F}$ and $m \in b f$;
+
+    \bigskip
+    \hfill\dots
+  \end{definition}
+\end{frame}
+
+\begin{frame}{Instances}
+  \framesubtitle{Semantic}
+  \begin{definition}[ISI: Schema rules]
+    \emp{Schema rules}: a \underline{specified} collection of rules \underline{schema} of the form
+    \begin{mathpar}
+      \mprset{sep =1.5 em}
+      \inferrule
+      { J_1 \\ \dots \\ J_p \\
+        o\overrightarrow{T} \instrel m_1 \\\dots\\ o\overrightarrow{T} \instrel m_q }
+      {o\overrightarrow{T} \instrel a}
+    \end{mathpar}
+    for $o \in \mbb{O}$, $a \in \mbb{A}$, $m_i$ the $\deprel$-predecessor of $a$, $\overrightarrow{T}$ metavariable ranging on the support of $o$, $J_i$ other judgments of the form $T_j \instrel m$.
+
+    \medskip
+    Each schema has an index in $\mcl{P(\mbb{O}\times\mbb{M})}$:
+    $\{(o,a)\}$ if $a \in \mbb{M}$ or $\{(o,m)\mid m \in b a\}$ if $a \in \mbb{F}$.
+
+    \smallskip
+    \emp{Constraint}: no two schema with intersecting index can be specified.
+  \end{definition}
+\end{frame}
+
+\begin{frame}{Results}
+  \framesubtitle{Semantic}
+  \begin{itemize}
+    \item There is at most one rule in the ISI which infer $t \instrel m$.\\
+    \emp{Proof sketch}: Follows from the conditions on operators and on schema indexes.
+
+    \bigskip
+    \item If $t \instrel a$ and $a' \deprel a$ then $t \instrel a'$.\\
+    \emp{Proof sketch}: By cases on the inferring rule, one either concludes or build an infinite sequence
+    $$ a' \depreleq \dots f_p \tob a_{p-1} \deprelinst f_{p-1} \tob \dots a_1 \deprelinsteq a$$
+  \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{Competing Inheritance Paths}
+  \framesubtitle{\hfill}
+  \begin{center}
+    ``There is at most one rule in the ISI which infer $t \instrel m$.''
+  \end{center}
+  \bigskip
+  \begin{itemize}
+    \item This morally states that data related to an instance is unique.
+    \item It relies on: the index constraints, the operators constraints and the shape of the rules.
+  \end{itemize}
+  \bigskip
+
+    \begin{columns}
+
+    \begin{column}{0.6\textwidth}
+      Adding a rule such as
+      \begin{mathpar}
+        \inferrule
+          {T \instrel m}
+          {T \instrel n}
+      \end{mathpar}
+      to an otherwise valid ISI may break the lemma.
+    \end{column}
+
+    \begin{column}{0.4\textwidth}
+      \emp{Example}
+
+      \begin{tikzcd}
+        T \instrel \text{\lstinline|hasMul|} \arrow[r, dashed] \arrow[d] & T \instrel \text{\lstinline|hasSq|} \arrow[d] \\
+        oT \instrel \text{\lstinline|hasMul|} \arrow[r, dashed]          & oT \instrel \text{\lstinline|hasSq|}
+      \end{tikzcd}
+    \end{column}
+  \end{columns}
+
+  \medskip
+  What if I really want such a rule?
+\end{frame}
+
+\section*{Wrapping}
+
+\section*{Wrapping}
+\begin{frame}{Wrapping}
+  \framesubtitle{\hfill}
+
+  \begin{itemize}
+    \item A hierarchy is bound to describe a single subject of a fixed type;
+    \item Unification hints are only specified for the subject instance;
+    \item It is possible to have two hierarchy fragment related on the meaning, but otherwise completely distinct.
+  \end{itemize}
+
+  \medskip
+  The \emp{wrapping} feature allows to encapsulate a mixin in another one (the \emp{wrapper}) with the same hierarchy specification, but different subject.
+\end{frame}
+
+\begin{frame}[fragile]{Example}
+  \framesubtitle{Wrapping}
+
+  \begin{lstlisting}
+    HB.mixin Record hasOp (T:Type) := { op : T -> T ->T }.
+    HB.structure Definition Magma := { T of hasOp T }.
+
+    HB.mixin Record isAssoc (T:Type) (op : T -> T ->T) := {
+      assoc : associative op; }.
+  \end{lstlisting}
+  \begin{onlyenv}<1>
+    \begin{lstlisting}
+    #[wrapper]
+    HB.mixin Record isAssoc__on__Magma_op T of Magma T := {
+      private : isAssoc _ (@op T) }.
+
+    HB.structure Definition Semigroup := {
+      T of isAssoc__on__Magma_op T & hasOp T}.
+    \end{lstlisting}
+  \end{onlyenv}
+  \begin{onlyenv}<2>
+    \begin{lstlisting}
+    HB.structure Definition Semigroup := {
+      T of hasOp T & isAssoc _ (@op T)}.
+    \end{lstlisting}
+  \end{onlyenv}
+
+\end{frame}
+
+\begin{frame}{Usecase in mathcomp}
+  \framesubtitle{Wrapping}
+  Fragments of mathcomp algebraic hierarchy before wrapping:\\
+  \emp{bigop.v} Five atomic mixins:
+  \lstinline|isAssoc|,
+  \lstinline|isComm|,
+  \lstinline|isUnital|,
+  \lstinline|isAnnih|,
+  \lstinline|isDistr|.
+
+  \bigskip
+  \begin{columns}
+    \begin{column}{0.3\textwidth}
+      \emp{monoid.v}
+    \end{column}
+    \begin{column}{0.3\textwidth}
+      \emp{nmodule.v}
+    \end{column}
+    \begin{column}{0.3\textwidth}
+      \emp{ssralg.v}
+    \end{column}
+  \end{columns}
+  \begin{columns}
+    \begin{column}{0.3\textwidth}
+      \scalebox{1}{
+        \begin{tikzpicture}
+        \node[] at (0,0) (Mg) {\lstinline|Magma|};
+        \node[] at (-1,1) (Sg) {\lstinline|Semigroup|};
+        \node[] at (1,1) (Umg) {\lstinline|Umagma|};
+        \node[] at (0,2) (Mn) {\lstinline|Monoid|};
+
+        \draw[-](Mg)--(Sg);
+        \draw[-](Mg)--(Umg);
+        \draw[-, dashed](Sg)--(Mn);
+        \draw[-, dashed](Umg)--(Mn);
+        \end{tikzpicture}
+      }
+    \end{column}
+    \begin{column}{0.3\textwidth}
+      \scalebox{1}{
+        \begin{tikzpicture}
+        \node[] at (0,0) (BAMg) {\lstinline|BaseAddMagma|};
+        \node[] at (0,1) (AMg) {\lstinline|AddMagma|};
+        \node[] at (0,2) (ASg) {\lstinline|AddSemigroup|};
+        \node[] at (0,3) (AUM) {\lstinline|AddUMagma|};
+        \node[] at (0,4) (Nm) {\lstinline|Nmodule|};
+
+        \draw[-](BAMg)--(AMg);
+        \draw[-](AMg)--(ASg);
+        \draw[-](ASg)--(AUM);
+        \draw[-, dashed](AUM)--(Nm);
+
+        \node[anchor=south] at ($(Nm)+(0,0.1)$) {\rotatebox[origin=c]{90}{\dots}};
+        \end{tikzpicture}
+      }
+    \end{column}
+    \begin{column}{0.3\textwidth}
+      \scalebox{1}{
+        \begin{tikzpicture}
+        \node[] at (0,0) (Nm) {\lstinline|Nmodule|};
+        \node[] at (0,1) (SR) {\lstinline|PzSemiRing|};
+        \node[] at (0,2) (CSR) {\lstinline|ComPzSemiRing|};
+
+        \draw[-](Nm)--(SR);
+        \draw[-](SR)--(CSR);
+
+        \node[anchor=north] at ($(Nm)-(0,0.1)$) {\rotatebox[origin=c]{90}{\dots}};
+        \end{tikzpicture}
+      }
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}[fragile]{Basic Example}
+  \framesubtitle{Wrapping usecase in mathcomp}
+
+  \begin{columns}
+    \begin{column}{0.5\textwidth}
+      \begin{center}
+        \begin{tikzpicture}
+          \node[] at (0,0) (Mg) {\lstinline|Magma|};
+          \node[] at (0,1) (Sg) {\lstinline|Semigroup|};
+
+          \draw[-](Mg)--(Sg);
+        \end{tikzpicture}
+      \end{center}
+
+      \bigskip
+
+      \begin{lstlisting}[basicstyle=\smaller]
+HB.mixin Record Magma_isSemigroup G of Magma G := {
+  mulgA : associative (@mul G) }.
+HB.structure Definition Semigroup
+  := {G of Magma_isSemigroup G & Magma G & ...}.
+      \end{lstlisting}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+      \begin{lstlisting}[basicstyle=\smaller]
+HB.structure Definition Semigroup
+  := {G of Magma G &  isAssoc _ (@mul G)
+      & ...}.
+
+Lemma mulgA {G: Semigroup.type}
+  : associative (@mul G).
+Proof. exact SemiGroup.opA. Qed.
+
+HB.factory Record Magma_isSemigroup G of Magma G
+  := { mulgA : associative (@mul G) }.
+HB.builders Context G of Magma_isSemigroup G.
+HB.instance Definition _ := isAssoc.Build G _ mulgA.
+HB.end.
+      \end{lstlisting}
+    \end{column}
+  \end{columns}
+
+\end{frame}
+
+\begin{frame}{Modified Hierarchy}
+  \framesubtitle{Wrapping usecase in mathcomp}
+  \emp{bigop.v} Five atomic mixins:
+  \lstinline|isAssoc|,
+  \lstinline|isComm|,
+  \lstinline|isUnital|,
+  \lstinline|isAnnih|,
+  \lstinline|isDistr|.
+
+  \bigskip
+  \begin{columns}
+    \begin{column}{0.3\textwidth}
+      \emp{monoid.v}
+    \end{column}
+    \begin{column}{0.3\textwidth}
+      \emp{nmodule.v}
+    \end{column}
+    \begin{column}{0.3\textwidth}
+      \emp{ssralg.v}
+    \end{column}
+  \end{columns}
+  \begin{columns}
+    \begin{column}{0.3\textwidth}
+      \scalebox{1}{
+        \begin{tikzpicture}
+        \node[] at (0,0) (Mg) {\lstinline|Magma|};
+        \node[] at (-1,1) (Sg) {\lstinline|Semigroup|};
+        \node[] at (1,1) (Umg) {\lstinline|Umagma|};
+        \node[] at (0,2) (Mn) {\lstinline|Monoid|};
+
+        \draw[-](Mg)--(Sg);
+        \draw[-](Mg)--(Umg);
+        \draw[-, dashed](Sg)--(Mn);
+        \draw[-, dashed](Umg)--(Mn);
+
+        \node[anchor=east, scale=0.7, color=maincolor] at ($(Mg)!0.5!(Sg)$) {$\wraprel$\lstinline|isAssoc|};
+        \node[anchor=west, scale=0.7, color=maincolor ] at ($(Mg)!0.5!(Umg)$) {$\wraprel$\lstinline|isUnital|};
+
+        \node[anchor=south, color=maincolor ] at ($(Mn)+(0,0.1)$) {\rotatebox[origin=c]{90}{\dots}};
+
+        \end{tikzpicture}
+      }
+    \end{column}
+    \begin{column}{0.3\textwidth}
+      \scalebox{1}{
+        \begin{tikzpicture}
+        \node[] at (0,0) (BAMg) {\lstinline|BaseAddMagma|};
+        \node[] at (0,1) (AMg) {\lstinline|AddMagma|};
+        \node[] at (0,2) (ASg) {\lstinline|AddSemigroup|};
+        \node[] at (1.25,3) (AUM) {\lstinline|AddUMagma|};
+        \node[] at (1.25,4) (Nm) {\lstinline|Nmodule|};
+
+        \draw[-](BAMg)--(AMg);
+        \draw[-](AMg)--(ASg);
+        \draw[-](ASg)--(AUM);
+        \draw[-, dashed](AUM)--(Nm);
+
+        \node[color=maincolor] at (2.5,0) (zP) {\lstinline|zPointed|};
+        \draw[-, dashed, color=maincolor](zP)--(AUM);
+
+
+        \node[anchor=east, scale=0.7, color=maincolor ] at ($(BAMg)!0.5!(AMg)$) {$\wraprel$\lstinline|isComm|};
+        \node[anchor=east, scale=0.7, color=maincolor ] at ($(AMg)!0.5!(ASg)$) {$\wraprel$\lstinline|isAssoc|};
+        \node[anchor=north, scale=0.7, color=maincolor ] at (AUM) {$\wraprel$\lstinline|isUnital|};
+
+        \node[anchor=south] at ($(Nm)+(0,0.1)$) {\rotatebox[origin=c]{90}{\dots}};
+
+        \end{tikzpicture}
+      }
+    \end{column}
+    \begin{column}{0.3\textwidth}
+      \scalebox{1}{
+        \begin{tikzpicture}
+        \node[] at (0,0) (Nm) {\lstinline|Nmodule|};
+        \node[] at (1.25,1) (SR) {\lstinline|PzSemiRing|};
+        \node[] at (1.25,2) (CSR) {\lstinline|ComPzSemiRing|};
+
+        \draw[-](Nm)--(SR);
+        \draw[-](SR)--(CSR);
+
+        \node[color=maincolor] at (2.5,0) (Mn) {\lstinline|Monoid|};
+        \draw[-, dashed, color=maincolor](Mn)--(SR);
+
+        \node[anchor=north, scale=0.7, color=maincolor ] at (SR)
+          {$\wraprel$\lstinline|isDistr| \& $\wraprel$\lstinline|isAnnih|};
+
+        \node[anchor=east, scale=0.7, color=maincolor ] at ($(SR)!0.5!(CSR)$) {$\wraprel$\lstinline|isComm|};
+
+        \node[anchor=north, color=maincolor ] at ($(Mn)-(0,0.1)$) {\rotatebox[origin=c]{90}{\dots}};
+        \node[anchor=north] at ($(Nm)-(0,0.1)$) {\rotatebox[origin=c]{90}{\dots}};
+
+        \end{tikzpicture}
+      }
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Observations and notes}
+  \framesubtitle{Wrapping usecase in mathcomp}
+
+  \begin{itemize}
+    \item \lstinline|monoid.v| is now imported in many files;
+    \item development on top of \emp{Fingroup on top of monoid \#1439}
+    \item encountered bugs involving factories and wrapping;
+    \item performance concerns.
+  \end{itemize}
+
+  \bigskip
+  \begin{itemize}
+    \item Code available at \url{https://github.com/math-comp/math-comp/pull/1435}
+  \end{itemize}
+
+\end{frame}
+
+\backmatter[notitle]
+
+\appendix
+
+\backupbegin
+
+\begin{frame}[fragile]{Names of bigop mixin in mathcomp}
+  \framesubtitle{Appendix}
+  \begin{itemize}
+    \item \lstinline|SemiGroup.isLaw| $\rightsquigarrow$ \lstinline|isAssoc|
+    \item \lstinline|SemiGroup.isComm| $\rightsquigarrow$ \lstinline|isComm|
+    \item \lstinline|Monoid.isMonoidLaw| $\rightsquigarrow$ \lstinline|isUnital|
+    \item \lstinline|Monoid.isMulLaw| $\rightsquigarrow$ \lstinline|isAnnih|
+    \item \lstinline|Monoid.isAddLaw|  $\rightsquigarrow$ \lstinline|isDistr|
+  \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{Semantic with Wrapping}
+  \framesubtitle{\hfill}
+  A \emp{Hierarchy with wrapping} is a hierarchy $(\mbb{A},\,\mbb{M},\,\mbb{F}, \deprel,\, ,\, b)$ together with a \emp{wrapping relation} on mixins $\wraprel \subseteq \mbb{M}\times \mbb{M}$ with the following properties:
+  \begin{itemize}
+    \item \emp{uniqueness of the wrapped}: If $w\wraprel m_1$ and $w\wraprel m_2$ then $m_1 = m_2$;
+    \item \emp{irreflexivity}: It is not the case that $w\wraprel w$;
+    \item \emp{factories only build the wrapper}: If $w\wraprel m$ and $w \in bf$ then $m \not\in b f$;
+    \item \emp{wrappers are not wrapped}: If $w_1\wraprel m$ then there is no $w_2$ such that $w_2\wraprel w_1$;
+    \item Condition related to builders?
+  \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{Inference System for Instances with Wrapping - ISIW}
+  \framesubtitle{\hfill}
+  For any $w\wraprel m$ we require: 
+  \begin{itemize}
+    \item a function $\specfun_{w} : \mbb{T}\to \mbb{T}$;
+    \item a function $\liftfun_{w} : \mbb{T}\to \mbb{T}$.
+  \end{itemize}
+
+  \bigskip
+  % \begin{definition}[Inference System for Instances with Wrapping - ISIW]
+  \emp{Judgments} of the form $t \instrel a$. Four class of rules:
+
+  \bigskip
+
+  \begin{columns}
+    \begin{column}{0.45\textwidth}
+      \emp{Factory rules}: all the rules of the form
+      \begin{mathpar}
+        \inferrule{ t \instrel f }
+        { t \instrel m}
+      \end{mathpar}
+      for $t \in \mbb{T}$, $f \in \mbb{F}$ and $m \in b f$
+    \end{column}
+    \begin{column}{0.55\textwidth}
+      \emp{Spec rules}: all the rules of the form
+      \begin{mathpar}
+        \inferrule{ t \instrel f }
+        { \specfun\nolimits_{w} t \instrel m}
+      \end{mathpar}
+      for $f \in \mbb{F}$ and $w, m \in \mbb{M}$ with $w \wraprel m$ and $w \in b f$
+    \end{column}
+  \end{columns}
+
+  \bigskip\bigskip
+  \hfill\dots
+  % \end{definition}
+\end{frame}
+
+\begin{frame}[fragile]{Inference System for Instances with Wrapping - ISIW}
+  \framesubtitle{\hfill}
+  \emp{standard schema rules}: a specified collection of rules schema of the form
+  \begin{mathpar}
+    \mprset{sep =1.5 em}
+    \inferrule
+    { J_1 \\ \dots \\ J_p \\
+      o\overrightarrow{T} \instrel m_1 \\\dots\\ o\overrightarrow{T} \instrel m_q }
+    {o\overrightarrow{T} \instrel a}
+  \end{mathpar}
+
+  Two differences with respect to the non-wrapping case:
+  \begin{itemize}
+    \item the index may be bigger: it is still $\{(o,a)\}$ if $a$ is a mixin, but, if $a$ is a factory, it is
+    $$\{(o,m)\mid m \in b a\} \cup K$$
+    % \mid \exists w \in b a,\, \text{ s.t. } w \wraprel n \text{ and } \specfun\nolimits_{w,a}(o\overrightarrow{t}) \text{ is in the image of } k \}$$
+    where $K \subseteq \mbb{O} \times \mbb{M}$ is the set of all the pairs $(k,n)$ such that there exists some wrapper $w\in b a$ with $w\wraprel n$ and $\specfun\nolimits_{w,a}\circ\,o$ intersects non trivially the image of the operator $k$;
+    \item $a$ must not be a wrapper.
+  \end{itemize}
+
+\end{frame}
+
+\begin{frame}[fragile]{Inference System for Instances with Wrapping - ISIW}
+  \emp{wrapping schema rules}: a specified collection of rules schema of the form:
+  \begin{mathpar}
+    \mprset{sep =1.2 em}
+    \inferrule
+    { J_1 \\ \dots \\ J_p \\
+      o\overrightarrow{T} \instrel m_p \\\dots\\ o\overrightarrow{T} \instrel m_p \\
+      u_w(o\overrightarrow{T}) \instrel w_1 \\\dots\\ u_w(o\overrightarrow{T}) \instrel w_q }
+    {o\overrightarrow{T} \instrel m \\ u_w (o \overrightarrow{T}) \instrel w}
+  \end{mathpar}
+  for $o \in \mbb{O}$, $w \wraprel m$.\\
+  $m_i$ are all and only the $\deprel$-predecessor of $a$, $w_i$ are all and only the $\deprel$-predecessor of $w$. The index of this schema is $$\{(o,m)\} \cup K$$ where $K\subseteq \mbb{O} \times \mbb{M}$ is now the set of all the pairs $(k,w)$ such that $u\circ\,o$ intersect non trivially the image of the operator $k$.
+
+  \bigskip
+  No two (standard, wrapped or one of each) schema rules with intersecting index may be specified.
+\end{frame}
+
+\backupend
+
+\end{document}

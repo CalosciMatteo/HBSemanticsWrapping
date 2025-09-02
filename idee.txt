@@ -1,0 +1,35 @@
+Hierarchy Builder: Semantic and Wrapping
+
+
+This talk will be about Hierarchy Builder which is a powerfull tool to design and declare algebraic hierarchies in the Rocq system. After a hierarchy is declared opportune ``subject'' terms satisfying the relevant Hierarchy signatures and axioms can be automatically detected and used in suitable lemmas and constructions.
+
+We will focus on the development of a set-based semantic capable of describing how hierarchies are structured and how instances propagate. This will also enable for a formal discussion about the problem of competing inheritance paths.
+
+Finally we will introduce the wrapping feature which offers a way to relate distinct part of the hierarchy concerning different but related subjects. We will extend the semantic to encapsulate wrapping and we will present usecases of this feature in mathcomp.
+
+
+
+
+- What is Hierarchy Builder
+  - used in mathcomp
+- Main features
+  - Automatic inference 
+  - Retrocompatibility (factories)
+- How does it works
+  - mixins, dependency
+  - packed classes (Subjects)
+  - unification hints
+- A Semantic for HB
+  - IDEA: forget about data
+  - mixins semantic - p.o set (but also categories wrt Paolo)
+  - factory semantic - builder function
+  - _instances_
+  - formally reason about NFI
+- Wrapping
+  - why wrapping?
+    + inference at two different lavel
+    + address naturally emerging "parallel" hierarchy
+  - The semantic for wrapping
+  - Using Wrapping in mathcomp
+    + the algebraic hierarchy of mathcomp
+    + performance concerns
