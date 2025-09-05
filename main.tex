@@ -80,7 +80,7 @@ literate={->}{$\rightarrow$}{1} {=>}{$\Rightarrow$}{1} {forall}{$\forall$}{1}
 \title{Hierarchy Builder:\\Semantic and Wrapping}
 % \subtitle{\'Sottotitolo\ }
 \author{\href{mailto:matteo.calosci@unifi.it}{Calosci Matteo}}
-\date{30/07/2025}
+\date{5/9/2025}
 
 \usepackage[cache=true]{minted}
 \usemintedstyle{tango}
@@ -117,9 +117,87 @@ cross/.default={1pt}}
 
 \section*{Introduction}
 
+\begin{frame}[fragile]{Table of Contents}
+  \framesubtitle{\hfill}
+  \begin{tikzpicture}[remember picture, overlay]
+    \node[anchor=east] at (current page.20) 
+    {
+      \includegraphics[width=4cm,keepaspectratio]{assets/logo_inria.png}
+    };
+  \end{tikzpicture}
+  
+
+  \emp{First Part} Hierarchy Builder
+  \begin{itemize}
+  \item Why to use it?
+  \item Introduction by examples;
+  \item Factories, Dependencies \& Wrapping.
+  \end{itemize}
+  \emp{Second Part} My Research
+  \begin{itemize}
+  \item \emp{Semantic for HB};
+  \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]{Formalized Mathematics}
+  \framesubtitle{Introduction}
+
+  Statements and proofs are written in a formal language (\emp{Rocq} type system).\\
+  Their correctness is checked by a computer program.
+  
+  \bigskip
+
+  \center{formalized proofs $\leftrightsquigarrow$ pen-and-paper proofs}
+
+  \bigskip
+
+  Focus: automatic inference of structure.
+\end{frame}
+
+\begin{frame}{Example: Associativity}
+  \framesubtitle{Uniqueness of the inverse in a Monoid}
+  \emp{Theorem.} In a monoid, if $b\cdot a = 1 = a\cdot c$ then $b = c$.\\
+  \emp{Proof.} $b = b \cdot 1 = \textcolor{maincolor}{b \cdot (a \cdot c) = (b \cdot a) \cdot c} = 1 \cdot c = c$.
+  
+  \bigskip
+
+  Such a result is to later be applied in different scenarios:
+  \begin{itemize}
+    \item In proofs involving \textit{concrete \emp{instances}} of monoid (e.g. $(\mathbb{N},+)$,$(\mathbb{R},\cdot)$, \dots);
+    \item In proofs involving \textit{generic \emp{structures}} extending monoid (e.g. groups, rings, \dots).
+  \end{itemize}
+
+  \bigskip
+
+  \emp{What we want.}\\To prove the theorem \emp{once} for a generic monoid and then to apply it \emp{automatically} to instances and generic structures.\\
+
+\end{frame}
+
+\begin{frame}{Canonical projections}
+  \framesubtitle{Sketch for non type theorist}
+  Let $\underline{t} \mathbin{:\equiv} (t_i)_i$ be a finite \textit{special} tuple and $j$ an index.
+
+  \bigskip
+
+  By declaring the $j-$th projection as \emp{canonical}, we can have the system to
+  \begin{center}
+    automatically replace $t_j$ with $\pi_j \underline{t}$
+  \end{center}
+  where needed. This is done by adding to a register an entry $(k,\underline{t})$, where $k$ is a key depending on $t_j$ (its head).
+
+  \bigskip
+
+  This allow, in principle, a \emp{low level} way to program an automatic retrieving of missing information (e.g. that $\mathbb{N}$ is a monoid, that a group is a monoid, \dots).
+
+  \vfill
+  \small\url{https://rocq-prover.org/doc/v8.18/refman/language/extensions/canonical.html}
+\end{frame}
+
 \begin{frame}[fragile]{Hierarchy Builder}
   \framesubtitle{\hfill}
-  Tool to declare algebraic hierarchies on the Rocq system
+  High level tool to declare algebraic hierarchies on the Rocq system.
+
+  Based on canonical projections and the packed class principle.
 
   \bigskip
 
@@ -130,7 +208,6 @@ cross/.default={1pt}}
     \item The \emp{wrapping} feature.
   \end{itemize}
 \end{frame}
-
 
 \setbeamercovered{transparent}
 \begin{frame}[fragile]{Hierarchy Builder}
@@ -149,44 +226,43 @@ cross/.default={1pt}}
     \end{column}
 
     \begin{column}{0.6\textwidth}
-      \begin{onlyenv}<1,3>
+      \begin{onlyenv}<1>
         \begin{lstlisting}
-HB.mixin Record isCommMonoidLaw
-  {T:Type} (op : T -> T ->T) := {
-    assoc : associative op;
-    comm : commutative op;
-    e : T;
-    lid   : left_id e op;
-  }.
+HB.mixin Record isMonoid (T:Type) := {
+  op : T -> T ->T;
+  assoc : associative op;
+  e : T;
+  lid : left_id e op;
+  rid : right_id e op;
+}.
         \end{lstlisting}
       \end{onlyenv}
       \begin{onlyenv}<2>
         \begin{lstlisting}
-HB.structure Definition CommMonoidLaw T
-  := {op of isCommMonoidLaw T op}.
-
-HB.structure Definition CommGroupLaw T
-  := {op of isCommGroupLaw T op &
-            isCommMonoidLaw T op}.
+HB.structure Definition Monoid
+  := { T of isMonoid T }.
         \end{lstlisting}
       \end{onlyenv}
       \begin{onlyenv}<3>
         \begin{lstlisting}
-Lemma rid {T:Type} (op : CommMonoidLaw.type T)
-  : right_id (@e _ op) op.
-Proof. by move => ?; rewrite comm lid. Qed.
+Lemma lrinv_uniqueness
+  (M : Monoid.type) {b c : M} (a:M)
+  : b * a = e -> a * c = e -> b = c.
+Proof.
+  move => H1 H2.
+  by rewrite -[RHS]lid -H1 -assoc H2 rid.
+Qed.
         \end{lstlisting}
       \end{onlyenv}
       \begin{onlyenv}<4>
         \begin{lstlisting}
 HB.instance Definition _
-  := @isCommMonoidLaw.Build nat
-      Nat.add Nat.add_assoc
-      Nat.add_comm 0 Nat.add_0_l.
+  := @isMonoid.Build nat
+        muln mulnA 1 mul1n muln1.
         \end{lstlisting}
         \begin{lstlisting}
-Check rid Nat.add.
-  (* output *) rid Nat.add : right_id e Nat.add
+Check @lrinv_uniqueness nat.
+Check @assoc nat : associative muln.
         \end{lstlisting}
       \end{onlyenv}
 
@@ -197,22 +273,6 @@ Check rid Nat.add.
 \end{frame}
 \setbeamercovered{invisible}
 
-\begin{frame}[fragile]{Automatic inference of instances}
-  \framesubtitle{Hierarchy Builder}
-
-  A structure is a dependent pair: %The dependent pair is named "type"
-  \begin{itemize}
-    \item First field: \emp{sort} gives the \emp{subject}.
-    \item Second Field: \emp{class} gives the packed class of the mixins applied to the subject.
-  \end{itemize}
-
-  Unification Hints as \emp{canonical projections} are generated to relate:
-  \begin{itemize}
-    \item instances and structures;
-    \item structures and substructures.
-  \end{itemize}
-\end{frame}
-
 \begin{frame}[fragile]{Factories}
   \framesubtitle{Backward compatibility}
 
@@ -220,13 +280,12 @@ Check rid Nat.add.
     \emp{Factories} are interfaces for the hierarchy.
   \end{center}
 
-  A Factory is a record (or definition) together with a specification on how to instantiate one or more mixins.
+  A Factory is a statement together with a specification on how to instantiate one or more mixins given that the statement is satisfied.
 
   \emp{Use cases:}
   \begin{itemize}
-    \item Instantiate multiple mixin with just one command;
-    \item have equivalent conditions to the one expressed in a mixin;
-    \item backward compatibility.
+    \item \emp{Quality of life:} Instantiate multiple mixin with just one line \& backward compatibility;
+    \item express stronger conditions to the ones of a singular mixin;
   \end{itemize}
 
 \end{frame}
@@ -242,16 +301,43 @@ Check rid Nat.add.
   \begin{tikzpicture}
     \node[] at (0,0) (hO) {\lstinline|hasOp|};
     \node[] at (-1,1) (iA) {\lstinline|isSemigroup|};
-    \node[] at (1,1) (iU) {\lstinline|isAbelian|};
+    \node[] at (1,1) (iU) {\lstinline|isUnital|};
 
     \draw[-](hO)--(iA);
     \draw[-](hO)--(iU);
   \end{tikzpicture}
   \end{center}
 
+\end{frame}
+
+\section*{Wrapping}
+\begin{frame}{Wrapping}
+  \framesubtitle{\hfill}
+
   \begin{itemize}
-    \item Structures must be downward closed.
+    \item A hierarchy is bound to describe data and properties of a single \emp{subject};
+    \item Automatic inference is available only for the subject;
+    \item It is possible to have two hierarchy fragment related on the meaning, but otherwise completely distinct.
   \end{itemize}
+
+  \medskip
+  The \emp{wrapping} feature allows to encapsulate a mixin in another one (the \emp{wrapper}) with the same hierarchy specification, but different subject.
+\end{frame}
+
+\begin{frame}[fragile]{Example}
+  \framesubtitle{Wrapping}
+
+  \begin{lstlisting}
+    HB.mixin Record hasOp (T:Type) := { op : T -> T ->T }.
+    HB.structure Definition Magma := { T of hasOp T }.
+
+    HB.mixin Record isAssoc (T:Type) (op : T -> T ->T) := {
+      assoc : associative op; }.
+  \end{lstlisting}
+    \begin{lstlisting}
+    HB.structure Definition Semigroup := {
+      T of hasOp T & isAssoc _ (@op T)}.
+    \end{lstlisting}
 
 \end{frame}
 
@@ -259,10 +345,9 @@ Check rid Nat.add.
 
 \begin{frame}{Semantic}
   \framesubtitle{\hfill}
+  A mathematical model to interpret HB instructions in order to know what instances get generated.
+  
   \begin{itemize}
-    \item Expressive enough to describe \emp{wrapping} and \emp{instances}\dots
-    \item \dots and to reason about \emp{non forgetful inheritance};
-    \medskip
     \item does not catch the data of the instances;
     \item based on Sets.
   \end{itemize}
@@ -284,9 +369,6 @@ Check rid Nat.add.
     \item \emp{Assets} $\mbb{A} \coloneq \mbb{M} \cup \mbb{F}$
     \item $\delta : \mbb{A} \to \mcl{P}(\mbb{M})$ denotes the \emp{dependencies} of an asset.
   \end{itemize}
-
-  \bigskip
-    Evolutions, Classes.
 \end{frame}
 
 \begin{frame}{Instances}
@@ -294,9 +376,9 @@ Check rid Nat.add.
   We model instances as a relation between Rocq terms and mixins.
 
   \begin{itemize}
-    \item It is possible to have \emp{functorial} instances;
-    \item we distinguish terms syntactically;
-    \item term's \emp{heads} play a crucial role.
+    \item \emp{Functorial} instances: a single \lstinline|HB.instance| instructions can generate multiple instances;
+    \item We distinguish terms syntactically;
+    \item Term's \emp{heads} play a crucial role.
   \end{itemize}
 
   We model Rocq terms with:
@@ -304,6 +386,8 @@ Check rid Nat.add.
     \item a set $\mbb{T}$ of \emp{subject terms};
     \item a set $\mbb{O}$ of \emp{operators}: any operator is a partial injective function $o : \mbb{T}^n \to \mbb{T}$. Distinct operators have disjoint images.
   \end{itemize}
+
+  A generic element of $\mbb{T}$ is thus uniquely written in the form \quad $o (t_1, \dots, t_n)$ 
 
 \end{frame}
 
@@ -353,15 +437,45 @@ Check rid Nat.add.
 \begin{frame}{Results}
   \framesubtitle{Semantic}
   \begin{itemize}
-    \item There is at most one rule in the ISI which infer $t \instrel m$.\\
-    \emp{Proof sketch}: Follows from the conditions on operators and on schema indexes.
-
-    \bigskip
     \item If $t \instrel a$ and $a' \deprel a$ then $t \instrel a'$.\\
     \emp{Proof sketch}: By cases on the inferring rule, one either concludes or build an infinite sequence
     $$ a' \depreleq \dots f_p \tob a_{p-1} \deprelinst f_{p-1} \tob \dots a_1 \deprelinsteq a$$
+
+    \bigskip
+
+    \item There is at most one rule in the ISI which infer $t \instrel m$.\\
+    \emp{Proof sketch}: Follows from the conditions on operators and on schema indexes.
   \end{itemize}
 \end{frame}
+
+\begin{frame}{Next}
+  \framesubtitle{\hfill}
+
+  Other development I did at Inria.
+  \begin{itemize}
+    \item Addressing competing inheritance paths;
+    \item Implementing the Wrapping feature in the mathcomp library;
+  \end{itemize}
+
+  \medskip
+  What is next?
+  \begin{itemize}
+    \item address performance concerns;
+    \item semantic capturing wrapping.
+  \end{itemize}
+
+  \medskip
+  \begin{itemize}
+    \item Code available at \url{https://github.com/math-comp/math-comp/pull/1435}
+  \end{itemize}
+
+\end{frame}
+
+\backmatter[notitle]
+
+\appendix
+
+\backupbegin
 
 \begin{frame}[fragile]{Competing Inheritance Paths}
   \framesubtitle{\hfill}
@@ -402,49 +516,6 @@ Check rid Nat.add.
 \end{frame}
 
 \section*{Wrapping}
-
-\section*{Wrapping}
-\begin{frame}{Wrapping}
-  \framesubtitle{\hfill}
-
-  \begin{itemize}
-    \item A hierarchy is bound to describe a single subject of a fixed type;
-    \item Unification hints are only specified for the subject instance;
-    \item It is possible to have two hierarchy fragment related on the meaning, but otherwise completely distinct.
-  \end{itemize}
-
-  \medskip
-  The \emp{wrapping} feature allows to encapsulate a mixin in another one (the \emp{wrapper}) with the same hierarchy specification, but different subject.
-\end{frame}
-
-\begin{frame}[fragile]{Example}
-  \framesubtitle{Wrapping}
-
-  \begin{lstlisting}
-    HB.mixin Record hasOp (T:Type) := { op : T -> T ->T }.
-    HB.structure Definition Magma := { T of hasOp T }.
-
-    HB.mixin Record isAssoc (T:Type) (op : T -> T ->T) := {
-      assoc : associative op; }.
-  \end{lstlisting}
-  \begin{onlyenv}<1>
-    \begin{lstlisting}
-    #[wrapper]
-    HB.mixin Record isAssoc__on__Magma_op T of Magma T := {
-      private : isAssoc _ (@op T) }.
-
-    HB.structure Definition Semigroup := {
-      T of isAssoc__on__Magma_op T & hasOp T}.
-    \end{lstlisting}
-  \end{onlyenv}
-  \begin{onlyenv}<2>
-    \begin{lstlisting}
-    HB.structure Definition Semigroup := {
-      T of hasOp T & isAssoc _ (@op T)}.
-    \end{lstlisting}
-  \end{onlyenv}
-
-\end{frame}
 
 \begin{frame}{Usecase in mathcomp}
   \framesubtitle{Wrapping}
@@ -519,49 +590,49 @@ Check rid Nat.add.
   \end{columns}
 \end{frame}
 
-\begin{frame}[fragile]{Basic Example}
-  \framesubtitle{Wrapping usecase in mathcomp}
+% \begin{frame}[fragile]{Basic Example}
+%   \framesubtitle{Wrapping usecase in mathcomp}
 
-  \begin{columns}
-    \begin{column}{0.5\textwidth}
-      \begin{center}
-        \begin{tikzpicture}
-          \node[] at (0,0) (Mg) {\lstinline|Magma|};
-          \node[] at (0,1) (Sg) {\lstinline|Semigroup|};
+%   \begin{columns}
+%     \begin{column}{0.5\textwidth}
+%       \begin{center}
+%         \begin{tikzpicture}
+%           \node[] at (0,0) (Mg) {\lstinline|Magma|};
+%           \node[] at (0,1) (Sg) {\lstinline|Semigroup|};
 
-          \draw[-](Mg)--(Sg);
-        \end{tikzpicture}
-      \end{center}
+%           \draw[-](Mg)--(Sg);
+%         \end{tikzpicture}
+%       \end{center}
 
-      \bigskip
+%       \bigskip
 
-      \begin{lstlisting}[basicstyle=\smaller]
-HB.mixin Record Magma_isSemigroup G of Magma G := {
-  mulgA : associative (@mul G) }.
-HB.structure Definition Semigroup
-  := {G of Magma_isSemigroup G & Magma G & ...}.
-      \end{lstlisting}
-    \end{column}
-    \begin{column}{0.5\textwidth}
-      \begin{lstlisting}[basicstyle=\smaller]
-HB.structure Definition Semigroup
-  := {G of Magma G &  isAssoc _ (@mul G)
-      & ...}.
+%       \begin{lstlisting}[basicstyle=\smaller]
+% HB.mixin Record Magma_isSemigroup G of Magma G := {
+%   mulgA : associative (@mul G) }.
+% HB.structure Definition Semigroup
+%   := {G of Magma_isSemigroup G & Magma G & ...}.
+%       \end{lstlisting}
+%     \end{column}
+%     \begin{column}{0.5\textwidth}
+%       \begin{lstlisting}[basicstyle=\smaller]
+% HB.structure Definition Semigroup
+%   := {G of Magma G &  isAssoc _ (@mul G)
+%       & ...}.
 
-Lemma mulgA {G: Semigroup.type}
-  : associative (@mul G).
-Proof. exact SemiGroup.opA. Qed.
+% Lemma mulgA {G: Semigroup.type}
+%   : associative (@mul G).
+% Proof. exact SemiGroup.opA. Qed.
 
-HB.factory Record Magma_isSemigroup G of Magma G
-  := { mulgA : associative (@mul G) }.
-HB.builders Context G of Magma_isSemigroup G.
-HB.instance Definition _ := isAssoc.Build G _ mulgA.
-HB.end.
-      \end{lstlisting}
-    \end{column}
-  \end{columns}
+% HB.factory Record Magma_isSemigroup G of Magma G
+%   := { mulgA : associative (@mul G) }.
+% HB.builders Context G of Magma_isSemigroup G.
+% HB.instance Definition _ := isAssoc.Build G _ mulgA.
+% HB.end.
+%       \end{lstlisting}
+%     \end{column}
+%   \end{columns}
 
-\end{frame}
+% \end{frame}
 
 \begin{frame}{Modified Hierarchy}
   \framesubtitle{Wrapping usecase in mathcomp}
@@ -659,29 +730,6 @@ HB.end.
     \end{column}
   \end{columns}
 \end{frame}
-
-\begin{frame}{Observations and notes}
-  \framesubtitle{Wrapping usecase in mathcomp}
-
-  \begin{itemize}
-    \item \lstinline|monoid.v| is now imported in many files;
-    \item development on top of \emp{Fingroup on top of monoid \#1439}
-    \item encountered bugs involving factories and wrapping;
-    \item performance concerns.
-  \end{itemize}
-
-  \bigskip
-  \begin{itemize}
-    \item Code available at \url{https://github.com/math-comp/math-comp/pull/1435}
-  \end{itemize}
-
-\end{frame}
-
-\backmatter[notitle]
-
-\appendix
-
-\backupbegin
 
 \begin{frame}[fragile]{Names of bigop mixin in mathcomp}
   \framesubtitle{Appendix}
